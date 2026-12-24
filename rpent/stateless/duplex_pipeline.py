@@ -590,7 +590,9 @@ class InterTurnSpeculator:
             snapshot_alert_count=ctx.active_alerts_count,
         )
         with self._lock:
-            stale = self._closed or self._ctx is None or self._turn_tainted
+            # The turn may have ended, and the next one begun, while the prompt
+            # was rendering. Its context identifies the turn it was built from.
+            stale = self._closed or self._ctx is not ctx or self._turn_tainted
             if not stale:
                 self._pending = handle
                 self.speculations_launched += 1
