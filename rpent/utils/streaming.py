@@ -21,7 +21,9 @@ import io
 import json
 import keyword
 import tokenize
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 _CONT = frozenset({"elif", "else", "except", "finally"})
 _XML_ENVELOPE_TAGS = frozenset(
@@ -269,6 +271,55 @@ class IncrementalStatementParser:
         return stmt
 
 
+def _program_dump(source: str) -> str:
+    """Dump the syntax tree of ``source`` without top-level lines that are a name.
+
+    Such a line does nothing, and the parser drops it as a possible language tag.
+    """
+    module = ast.parse(source)
+    module.body = [
+        node
+        for node in module.body
+        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Name))
+    ]
+    return ast.dump(module)
+
+
+def same_program(received: str, statements: Sequence[str]) -> bool:
+    """Return whether ``statements`` make up the program in ``received``.
+
+    Layout, comments, and top-level lines that hold only a name do not count. A
+    ``received`` program that does not parse counts as the same, because the
+    worker reports its syntax error. So does one nested too deeply to compare.
+    """
+    inner = _unwrap_tool_call_code(received)
+    try:
+        expected = _program_dump(received if inner is None else inner)
+    except (SyntaxError, ValueError, RecursionError):
+        return True
+    try:
+        return _program_dump("\n".join(statements)) == expected
+    except (SyntaxError, ValueError):
+        return False
+    except RecursionError:
+        return True
+
+
+_JsonState = Literal[
+    "SEEK_OBJ",
+    "SEEK_KEY",
+    "IN_KEY",
+    "IN_KEY_ESC",
+    "IN_KEY_UNI",
+    "SEEK_COLON",
+    "SEEK_CODE_VAL",
+    "IN_CODE",
+    "IN_CODE_ESC",
+    "IN_CODE_UNI",
+    "SKIP_VAL",
+    "DONE",
+]
+
 _JSON_SIMPLE_ESCAPES: dict[str, str] = {
     '"': '"',
     "\\": "\\",
@@ -290,7 +341,7 @@ class IncrementalJsonCodeDecoder:
 
     def __init__(self, parser: IncrementalStatementParser | None = None) -> None:
         self.parser = parser or IncrementalStatementParser()
-        self._state = "SEEK_OBJ"
+        self._state: _JsonState = "SEEK_OBJ"
         self._key_chars: list[str] = []
         self._uni_buf = ""
         self._high_surrogate: int | None = None
@@ -557,6 +608,5 @@ def _unwrap_tool_call_code(src: str) -> str | None:
     payload = (
         obj.get("input") if isinstance(obj.get("input"), dict) else obj.get("arguments")
     )
-    if isinstance(payload, dict) and isinstance(payload.get("code"), str):
-        return payload["code"]
-    return None
+    code = payload.get("code") if isinstance(payload, dict) else None
+    return code if isinstance(code, str) else None

@@ -360,6 +360,8 @@ def _turn_observability_fields(
         extra["thread_id"] = meta["thread_id"]
     if meta.get("turn_id"):
         extra["turn_id"] = meta["turn_id"]
+    if meta.get("received_code"):
+        extra["received_code"] = meta["received_code"]
     return extra
 
 
@@ -1981,17 +1983,7 @@ class StatelessCodeLoop(Planner):
                                     "inter_turn_overlap_ms": round(
                                         inter_turn_overlap_ms, 2
                                     ),
-                                    "overlap_saved_ms": round(
-                                        (
-                                            duplex_exec.overlap_span.overlap_saved_s
-                                            * 1000.0
-                                        ),
-                                        2,
-                                    )
-                                    if hasattr(
-                                        duplex_exec.overlap_span, "overlap_saved_s"
-                                    )
-                                    else None,
+                                    "overlap_saved_ms": duplex_exec.overlap_span.overlap_saved_ms(),
                                 }
                             }
                             if used_duplex_inline

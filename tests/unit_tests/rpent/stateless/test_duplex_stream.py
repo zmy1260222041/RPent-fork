@@ -320,6 +320,8 @@ def test_duplex_stateless_loop_overlaps_execution_and_preserves_history(
         assert t1["execution"]["cell_id"] == "cell_000001"
         assert t1["execution"]["primitive_call_count"] == 2
         assert "x = 0.1" in t1["code"] and "robo.finish" in t1["code"]
+        assert t1["duplex"]["overlap_saved_ms"] > 0
+        assert "received_code" not in t1
         assert res.stats["total_input_tokens"] == 120
         assert res.stats["total_cached_input_tokens"] == 80
     finally:
@@ -416,6 +418,34 @@ def test_blank_line_inside_a_loop_runs_the_whole_program(
         "finish:success",
     ]
     assert json.loads((st / "turn_0001.json").read_text("utf-8"))["code"] == code
+
+
+def test_a_program_that_streaming_alters_is_kept_in_the_turn_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The parser takes the fence inside the string for the end of the program.
+    altered = (
+        "robo.move_pose(xyz=[0.1, 0.2, 0.3])\n"
+        'note = """\n```\n```\n"""\n'
+        "robo.move_pose(xyz=[0.4, 0.5, 0.6])\n"
+    )
+    replies = [altered, 'robo.finish(status="success")']
+
+    def _handle(h: BaseHTTPRequestHandler, idx: int, body: dict[str, Any]) -> None:
+        del body
+        _send_sse_headers(h)
+        h.wfile.write(_sse_code_chunk(replies[idx], f"c{idx}") + b"data: [DONE]\n\n")
+        h.wfile.flush()
+
+    with _sse_server(_handle) as url:
+        _, res, st = _run_loop(tmp_path, monkeypatch, url, name="altered")
+    assert res.stop_reason == "finish"
+    first, last = (
+        json.loads((st / f"turn_000{n}.json").read_text("utf-8")) for n in (1, 2)
+    )
+    assert first["received_code"] == altered
+    assert first["code"] != altered
+    assert "received_code" not in last
 
 
 @pytest.mark.parametrize("duplex_pipeline", ["off", "adaptive"])

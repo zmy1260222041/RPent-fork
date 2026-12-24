@@ -33,7 +33,7 @@ import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from rpent.planner.base import REASONING_EFFORTS
 from rpent.planner.capabilities import ModelRequestOverrides
@@ -59,14 +59,17 @@ from rpent.utils.streaming import (
     IncrementalStatementParser,
     ParsedStatement,
     StatementCoalescer,
+    same_program,
 )
 from rpent.utils.telemetry import ActionTiming, SessionClock
 
 if TYPE_CHECKING:
+    from rpent.inference.config import RoleEndpointConfig
     from rpent.inference.discovery import InferenceContext
-    from rpent.inference.registry import RoleEndpointConfig
 
 logger = get_logger("stateless.duplex_stream")
+
+_StreamStatus = Literal["completed", "no_code", "cancelled", "error"]
 
 __all__ = [
     "DuplexExecutionResult",
@@ -327,8 +330,10 @@ class StreamingApiStatelessBackend:
             req_t=req_t,
             coalescer=StatementCoalescer() if self.coalesce_pure_python else None,
         )
-        status, error_text, retryable, stream_aborted = "completed", None, False, False
-        error_meta: dict[str, Any] = {}
+        status: _StreamStatus = "completed"
+        error_text: str | None = None
+        retryable = stream_aborted = False
+        metadata: dict[str, Any] = {}
         conn: http.client.HTTPConnection | None = None
         with self._conn_lock:
             self._active_aborts.add(abort_ev)
@@ -344,7 +349,6 @@ class StreamingApiStatelessBackend:
                     status, error_text, stream_aborted = "cancelled", "cancelled", True
             if resp is not None and resp.status >= 400:
                 detail = resp.read().decode("utf-8", errors="replace")[:800]
-                self._close_conn(conn)
                 overflow = _parse_context_length_error(detail)
                 status, error_text = "error", f"HTTP {resp.status}: {detail}"
                 retryable = overflow is None and resp.status in {
@@ -355,7 +359,7 @@ class StreamingApiStatelessBackend:
                     504,
                 }
                 if overflow is not None:
-                    error_meta.update(overflow)
+                    metadata.update(overflow)
             elif resp is not None:
                 stream_aborted = self._consume_sse(
                     resp, conn, st, clock, abort_ev, dispatch_fn
@@ -363,6 +367,10 @@ class StreamingApiStatelessBackend:
             stream_done_t = clock.now()
             if status == "completed" and not stream_aborted and not abort_ev.is_set():
                 st.flush(stream_done_t, abort_ev, self._cancel_event, dispatch_fn)
+                # Stopping during the flush leaves statements out on purpose.
+                stopped = abort_ev.is_set() or self._cancel_event.is_set()
+                if not stopped and (altered := st.altered_program()):
+                    metadata["received_code"] = altered
         except Exception as exc:
             stream_done_t = clock.now()
             if self._cancel_event.is_set():
@@ -390,7 +398,7 @@ class StreamingApiStatelessBackend:
             status = "no_code"
             if st.finish_reason == "length":
                 error_text = "model response truncated (finish_reason=length)"
-                error_meta["no_code_reason"] = "response_truncated"
+                metadata["no_code_reason"] = "response_truncated"
             else:
                 error_text = (
                     f"expected python tool call; got tool={st.tool_name!r}, "
@@ -414,7 +422,7 @@ class StreamingApiStatelessBackend:
             retryable=retryable,
             assistant_text="".join(st.prose_parts).strip() or None,
             elapsed_s=round(time.monotonic() - started_mono, 4),
-            metadata=error_meta,
+            metadata=metadata,
             stream_done_t=stream_done_t,
             first_token_t=st.first_token_t,
             coalesced_count=st.coalescer.coalesced_count if st.coalescer else 0,
@@ -572,7 +580,7 @@ class _StreamOutcome:
     input_tokens: int
     cached_input_tokens: int
     output_tokens: int
-    status: str
+    status: _StreamStatus
     error: str | None
     retryable: bool
     assistant_text: str | None
@@ -704,6 +712,20 @@ class _SseParseState:
         if tail:
             self._emit(tail, True, abort_ev, cancel_ev, dispatch_fn)
 
+    def altered_program(self) -> str | None:
+        """Return the received program if the streamed statements differ from it.
+
+        Without a streamed statement the loop runs the received program itself.
+        """
+        received = _received_code(self.raw_args_parts)
+        if (
+            received is None
+            or not self.dispatched_sources
+            or same_program(received, self.dispatched_sources)
+        ):
+            return None
+        return received
+
     def _emit(
         self,
         stmts: Sequence[ParsedStatement],
@@ -739,6 +761,12 @@ class _SseParseState:
 def _finalize_turn_result(
     outcome: _StreamOutcome, *, duplex_exec: DuplexExecutionResult | None
 ) -> BackendTurnResult:
+    if "received_code" in outcome.metadata:
+        logger.error(
+            "turn %d: expected the streamed statements to match the received "
+            "program, but they differ; see received_code in the turn record",
+            outcome.turn,
+        )
     inline = bool(duplex_exec and duplex_exec.statements_executed > 0)
     accepted_cell = (
         {
@@ -789,17 +817,17 @@ def _resolve_final_code(
 ) -> str | None:
     if dispatched_sources:
         return "\n".join(dispatched_sources)
-    joined = "".join(raw_args_parts).strip()
-    if not joined:
-        return None
+    return _received_code(raw_args_parts)
+
+
+def _received_code(raw_args_parts: Sequence[str]) -> str | None:
+    """Return the program in the complete tool-call arguments, if there is one."""
     try:
-        parsed = json.loads(joined)
-        if isinstance(parsed, Mapping) and isinstance(parsed.get("code"), str):
-            code = parsed["code"]
-            return code if code.strip() else None
+        parsed = json.loads("".join(raw_args_parts))
     except json.JSONDecodeError:
         return None
-    return None
+    code = parsed.get("code") if isinstance(parsed, Mapping) else None
+    return code if isinstance(code, str) and code.strip() else None
 
 
 _XML_OPEN_TAG, _XML_CLOSE_TAG = "<tool_call>", "</tool_call>"
