@@ -18,6 +18,7 @@ Create an isolated Python 3.10–3.12 environment (3.12 default when unconstrain
 ```bash
 ./rpent-install.sh install infra-dev --venv .venv-dev && source .venv-dev/bin/activate
 ./rpent-install.sh install infra-unit_cpu --venv .venv-unit-cpu  # full CPU unit suite
+./rpent-install.sh install infra-quality infra-unit_cpu --venv .venv-gate  # pull request gate
 ./rpent-install.sh install robot-libero --venv .venv-libero  # or robot-robocasa / tool-flywheel
 ```
 
@@ -55,8 +56,8 @@ python3 .agents/skills/docs/check.py
 - `rpent/robots/` and `rpent/components/` – robot discovery (`base.py`), `RobotSpec`/`RunConfig`/`PromptBundle`, shared daemon lifecycle (`runtime.py`), and shared Env/VLA/perception contracts and facades (`rpent/components/env/`, `rpent/components/models/`).
 - `rpent/cli/`, `rpent/dashboard/`, `rpent/evaluation/`, `rpent/install/`, `rpent/utils/` – CLI entry points, interactive Dashboard, run finalization, component installer (`component.toml` manifests, resolution, fingerprints), and RPC/daemon/logging helpers.
 - `robots/<name>/` – concrete robot integrations (`libero`, `robocasa`, `robotwin`, `robodojo`, `robolab`, `efe`, `franka`, `dual_franka`, `yam`), each owning its `component.toml` and exposing `get_robot_spec` and `get_toolkit` (plus manifest-only dependency variants such as `robots/libero_plus/`).
-- `components/{sim,models,tools,infra}/<name>/` – installable simulator/model services (including manifest-only variants such as `components/sim/libero_plus/`), tools (e.g. `components/tools/flywheel`, RGB-D `components/tools/rgbd`), and manifest-only infrastructure environments (`infra-dev`, `infra-unit_cpu`).
-- `rpent-install.sh`, `tests/` (`unit_tests/`, `e2e_tests/`, `tooling/`), and `docs/` (`source-en/`, `source-zh/`, `STYLE_GUIDE.md`).
+- `components/{sim,models,tools,infra}/<name>/` – installable simulator/model services (including manifest-only variants such as `components/sim/libero_plus/`), tools (e.g. `components/tools/flywheel`, RGB-D `components/tools/rgbd`), and manifest-only infrastructure environments (`infra-dev`, `infra-quality`, `infra-unit_cpu`).
+- `rpent-install.sh`, `tests/` (`unit_tests/`, `e2e_tests/`, `tooling/`, `formal/`), and `docs/` (`source-en/`, `source-zh/`, `STYLE_GUIDE.md`).
 
 The dependency direction is `rpent` ← `components/sim` ← `components/models` ← `robots` (enforced by `tests/tooling/layout.py`): core `rpent/` discovers components dynamically and never imports concrete slices statically, tools depend only on `rpent/` and model clients, and sibling simulators/models/tools do not import each other.
 
@@ -108,7 +109,7 @@ Skills live in `.agents/skills/<name>/SKILL.md` ([.agents/skills/README.md](.age
 
 | Files | Skill |
 |---|---|
-| Code, tests, tools, and CI: `rpent/`, `robots/`, `components/`, `tests/`, `.github/`, `pyproject.toml`, `setup.py`, any `.py` file | `code` |
+| Code, tests, tools, and CI: `rpent/`, `robots/`, `components/`, `tests/`, `.github/`, `pyproject.toml`, `setup.py`, `rpent-install.sh`, any `.py` file | `code` |
 | Docs: `docs/`, `README.md`, `README.zh-CN.md`, `CONTRIBUTING.md`, `CONTRIBUTING_zh.md` | `docs` |
 | Robots, component manifests, and GPU e2e: `robots/`, `components/`, `rpent/robots/`, `rpent/components/`, `pyproject.toml`, `tests/e2e_tests/`, `tests/tooling/ci_targets.py`, `.github/workflows/embodied-gpu-e2e*.yml` | `robots` |
 
@@ -117,11 +118,18 @@ Skills live in `.agents/skills/<name>/SKILL.md` ([.agents/skills/README.md](.age
 | Open a PR, or fix a PR title or description | `create-pr` |
 | Review a PR (or local diff), or post review comments on it | `review-pr` |
 
-Before reporting a change as done, run `python3 .agents/skills/route.py check`. It finds the areas the change touches and runs each one's check; fix every critical or major finding, or tell the user why it stays.
+Before reporting a change as done or opening a PR, run the gate with the Python of `.venv-gate` (needs Java and `nono`; add `--quick` while editing):
+
+```bash
+.venv-gate/bin/python -m tests.tooling.gate --base <branch the PR targets>
+```
+
+It runs each touched area's check (`route.py check`), the repository's lint and manifests, a core-only install, the TLA+ models, the mutation score, and the unit suite. Fix what fails, or tell the user why it stays. Never lower a floor, shorten a checked list, or rewrite a golden file to make it pass.
 
 ## Maintaining agent instructions
 
 - This file is loaded on every agent request. Keep it under 200 lines, and add a rule only when it applies across the repository and an agent would get it wrong without being told.
+- Prefer a tool to a rule. Write a rule or a skill item only for what a type, a check, or a test cannot decide, and delete it when a tool starts to decide it.
 - Put area-specific guidance in a skill under `.agents/skills/`. Edit canonical files under `.agents/skills/` so Codex, Cursor, Claude Code (`.claude/skills`), and Gemini CLI (`.gemini/settings.json`) share the same instructions.
 - Refer to code by symbol or search pattern instead of copying lists that drift. Check every path, command, and API you add against the code.
 - An area skill declares `paths:` and ships `check.py` ([.agents/skills/README.md](.agents/skills/README.md)).

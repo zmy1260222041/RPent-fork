@@ -71,19 +71,13 @@ pre-commit install
 
 ### 第 4 步：运行检查并更新文档
 
-如何配置测试环境、运行 GPU 测试，见[测试与 CI](docs/source-zh/rst_source/development/testing.rst)。创建 Pull Request 前，请运行与 CI 相同的必需检查：
+如何配置测试环境、运行 GPU 测试，见[测试与 CI](docs/source-zh/rst_source/development/testing.rst)。创建 Pull Request 前，请运行与 CI 相同的检查：
 
 ```bash
-# 格式化并检查整个仓库。
-pre-commit run --all-files
-
-# 检查仓库布局、导入边界与组件清单。
-./tests/tooling/run.sh layout
-./rpent-install.sh check --all
-
-# 在 infra-unit_cpu 环境中运行全部单元测试。
-./rpent-install.sh install infra-unit_cpu --venv .venv-unit-cpu
-.venv-unit-cpu/bin/python -m pytest tests/unit_tests -v
+# 对照目标分支检查改动，包含全部单元测试（需要 Java 11 或更高版本，Linux 上还需要 nono 沙箱）。
+git fetch upstream
+./rpent-install.sh install infra-quality infra-unit_cpu --venv .venv-gate
+.venv-gate/bin/python -m tests.tooling.gate --base upstream/main
 
 # 开发时运行单个文件中的相关测试。
 pytest tests/unit_tests/rpent/cli/test_main_contracts.py -k xxx -x

@@ -57,6 +57,7 @@ Coding agents repeat a small set of mistakes in RPent, and reviewers send them b
 | Mistake | Fix |
 |---|---|
 | Starting before checking the closest current sibling on `main` and open PRs/issues | Inspect `main` and open PRs first |
-| Reporting done without running checks, or claiming skipped tests passed | Run `python3 .agents/skills/route.py check` and `pytest tests/unit_tests -v`, reporting exact commands and results |
+| Reporting done without running checks, or claiming skipped tests passed | Run `python -m tests.tooling.gate --base <base>` and report its summary |
+| Making a check pass by lowering a floor, shortening a file list, rewriting a golden file unread, or adding `# noqa` | Fix the code or the test; change the check only for a reason that the PR description gives |
 | Leaving `TODO(agent)` or placeholder code | Finish it or stop and ask; document known limits in the PR description |
 | Pushing, opening/editing a PR, or posting a review without user approval | Wait for explicit user approval after previewing the content |

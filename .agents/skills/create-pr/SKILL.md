@@ -35,17 +35,17 @@ Record concretely:
 
 - **Which component the diff touches** (`planner`, `toolkit`, `cli`, `dashboard`, `flywheel`, `libero`, `robocasa`, `robotwin`, `robodojo`, `robolab`, `efe`, `franka`, `yam`, `docs`, `skills`, etc.) — that becomes the scope.
 - **Every user-visible change** — new CLI flags, config keys, install extras, tool contracts, moved doc pages, or compatibility changes. Leave internal churn out of the summary.
-- **Exact automated checks run** — `pre-commit run --all-files`, `pytest tests/unit_tests/... -v`, `python3 .agents/skills/docs/check.py`. "Tested locally" is not an answer.
+- **Exact automated checks run** — the gate below, plus anything you ran beyond it. "Tested locally" is not an answer.
 - **Manual verification** — GPU, simulator, model-service, or real-robot runs with command and result, or `Not needed` when offline tests cover the change.
 - **The issue it closes**, if any (`Fixes #123` or `Refs #123`).
 
-Then run the check of every area the branch touches, and fix every critical or major finding or explain in the description why it stays:
+Then run the gate against the branch the PR targets, with the Python of an environment that has `infra-quality` and `infra-unit_cpu`:
 
 ```bash
-python3 .agents/skills/route.py check
+python -m tests.tooling.gate --base <branch the PR targets>
 ```
 
-Record its result in `## Testing` alongside the unit tests and pre-commit commands you ran.
+Name the branch in the repository that receives the PR; the same branch in a fork may be out of date. The gate runs the check of every area the branch touches, the repository's lint and manifests, a core-only install, the TLA+ models, the mutation score, and the unit suite. Do not open the PR while a step fails or is incomplete: fix it, or show the user the result and let them decide, and explain in the description why it stays. Paste the summary at the end of the output into `## Testing`.
 
 ## 2. Title
 
@@ -76,7 +76,7 @@ Fill in every section, keeping all four headings in order:
 | Section | What goes in it |
 | --- | --- |
 | `## Description` | Background, motivation, linked issue (`Fixes #NNN`), and main user-visible changes (compatibility, migrations, new dependencies, runtime impact). ≤ 250 words, ≤ 12 bullets. Note if an AI assistant was used. Required. |
-| `## Testing` | Exact automated commands run (`route.py check`, `pre-commit`, `pytest`, docs check) and their outcomes. Warns if missing or empty without `--docs-only`. |
+| `## Testing` | The gate's summary, and any other automated commands with their outcomes. Warns if missing or empty without `--docs-only`. |
 | `## Manual verification` | GPU, simulator, model-service, or real-robot runs (environment, command, result), or `Not needed` when offline tests cover the change. Keep bounded integration evidence distinct from benchmark task success. |
 | `## Checklist` | Tick every applicable box from `.github/PULL_REQUEST_TEMPLATE.md`. Required. |
 

@@ -118,6 +118,9 @@ PyPI 镜像与 CUDA PyTorch 后端
       * - 完整单元测试套件
         - ``./rpent-install.sh install infra-unit_cpu --venv .venv-unit-cpu``
         - 3.12 · 额外包含 CPU Torch
+      * - PR 检查
+        - ``./rpent-install.sh install infra-quality infra-unit_cpu --venv .venv-gate``
+        - 3.12 · :doc:`../development/testing`
 
 环境检查
 --------

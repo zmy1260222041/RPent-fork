@@ -93,10 +93,10 @@ python3 "$SKILLS/create-pr/lint_pr.py" lint --pr "$N"
 - **Docs readability pass (fresh agent)**: `docs/check.py` checks build, markup, symbols, and mechanical prose. Delegate the full EN/ZH reading to a **fresh agent (never a fork)** that sees only the changed doc pages, closest `main` sibling pages, and [docs/SKILL.md](../docs/SKILL.md) + `docs/rules/`—with no `rpent/`, `robots/`, or `components/` source context. Prioritize readability and conciseness: flag (1) stiff prose or machine-translated/literal Chinese, (2) long-winded explanations, (3) internal code citations on user pages, (4) developer internals leaking into user guides or duplicating `development/`, (5) complex commands, (6) non-runnable placeholder examples (such as `example.com`), and (7) repeated negative-contrast framing ("not A, not B, but C" / "不是……而是……").
 - **Script-to-category mapping**:
   - `tests`: `code/test-layout`, `robots/packaging`, `robots/e2e-syntax`, `robots/e2e-targets`
-  - `design`: `robots/exports`, `robots/lazy-import`
+  - `design`: `code/unused`, `code/robot-branch`, `code/attribute-probe`, `robots/exports`, `robots/lazy-import`
   - `docs`: `docs/symbol`, `docs/rtd-link`, `docs/parity`, docs-to-code accuracy, asset/media URLs, command usability
   - `docs-style`: `docs/build`, `docs/markup`, `docs/code-name`, `docs/structure`, `docs/heading`, `docs/en-style`, `docs/zh-style`, `docs/zh-hard-wrap`, readability/conciseness
-  - `style`: `code/pre-commit`, `code/init`, `code/license`, `code/shell-syntax`, PR lint
+  - `style`: `code/types`, `code/convention`, `code/pre-commit`, `code/init`, `code/license`, `code/shell-syntax`, PR lint
 - Report any area script that could not run (and what it needs) in Check summary.
 
 ## 7. Verify every finding

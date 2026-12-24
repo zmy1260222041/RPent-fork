@@ -29,6 +29,54 @@ Run the repository layout check without activating a virtualenv:
 
    ./tests/tooling/run.sh layout
 
+Run the Pull Request Checks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+One command runs the CPU checks for a pull request. It needs Java 11 or later, the :ref:`PyRUA sandbox <pyrua-sandbox>` on Linux, and an environment with both ``infra-quality`` and ``infra-unit_cpu``. Replace ``upstream/main`` with the branch your pull request targets, not the copy in your fork, which may be out of date:
+
+.. code-block:: bash
+
+   ./rpent-install.sh install infra-quality infra-unit_cpu --venv .venv-gate
+   .venv-gate/bin/python -m tests.tooling.gate --base upstream/main
+
+The last lines list each step with its result, ready to paste into the pull request. A step that skips a check because a tool is missing counts as failed. While editing, add ``--quick`` to run only the rules and the unit tests that mirror the changed files.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Step
+     - What it catches
+   * - ``rules``
+     - Lint, formatting, wrong types, code that nothing uses, imports that cross a component boundary, and the repository's own conventions. Most findings count only on the lines you add.
+   * - ``lint`` and ``manifests``
+     - Files that your change did not touch but broke, for example with a stricter lint rule, and conflicting dependencies in the ``component.toml`` files.
+   * - ``minimal install``
+     - A simulator, model, or hardware package imported when RPent starts. The step runs RPent with only its core dependencies.
+   * - ``models``
+     - A thread order that breaks a rule of the TLA+ models in ``tests/formal/``. Each model also contains a known mistake that the checker must find.
+   * - ``mutation``
+     - Tests that do not notice broken code. The step changes the streaming parser in about 700 small ways and fails if the tests miss more than 12% of them.
+   * - ``unit tests``
+     - A failure in ``tests/unit_tests/``.
+
+GitHub runs the same steps on every pull request that is ready for review, with the unit tests on Python 3.10, 3.11, and 3.12. It also builds the package.
+
+Some tests generate their own input with Hypothesis, and a failure prints the smallest input that breaks the code. To search longer than the default 150 inputs per test, use the ``deep`` profile without the per-test timeout:
+
+.. code-block:: bash
+
+   .venv-gate/bin/python -m pytest --hypothesis-profile=deep --timeout=0 \
+     tests/unit_tests/rpent/utils/test_streaming_properties.py \
+     tests/unit_tests/rpent/stateless/test_duplex_pipeline_model.py
+
+``test_streaming_timeline.py`` compares the parser with a recorded file, ``golden/statement_timeline.txt``, that shows after which streamed line each piece of code goes to the robot. If a change to the parser moves a piece on purpose, rewrite the file and review its diff:
+
+.. code-block:: bash
+
+   RPENT_UPDATE_GOLDEN=1 .venv-gate/bin/python -m pytest \
+     tests/unit_tests/rpent/utils/test_streaming_timeline.py
+
 Run GPU Suites Locally
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -125,7 +173,7 @@ Reference Details
 
 .. dropdown:: Test Directory Layout and Naming Conventions
 
-   ``tests/`` contains three top-level directories:
+   ``tests/`` contains four top-level directories:
 
    .. list-table::
       :header-rows: 1
@@ -136,7 +184,9 @@ Reference Details
       * - ``tests/unit_tests/``
         - Offline CPU unit tests that run without a GPU, simulator, or model weights. They verify interfaces, configuration parsing, data transforms, and process cleanup using lightweight in-memory test doubles.
       * - ``tests/tooling/``
-        - Standalone scripts that validate repository layout, ``component.toml`` manifests, and import boundaries before any Python environment is installed.
+        - Scripts that validate repository layout, ``component.toml`` manifests, and import boundaries before any Python environment is installed, and the scripts behind the pull request checks.
+      * - ``tests/formal/``
+        - TLA+ models of code whose threads can run in many orders. ``tests/tooling/model_check.py`` lists the runs and the result that each one must have.
       * - ``tests/e2e_tests/``
         - Declarative GPU end-to-end suites under ``suites/*.toml`` driven by a shared runner (``run_gpu_suite.sh``) that exercises every advertised tool through the public CLI.
 

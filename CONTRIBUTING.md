@@ -116,19 +116,14 @@ Follow these conventions while developing:
 
 ### Step 4. Run checks and update documentation
 
-For test setup and GPU suites, see [Testing and CI](docs/source-en/rst_source/development/testing.rst). Before opening a pull request, run the same required checks as CI:
+For test setup and GPU suites, see [Testing and CI](docs/source-en/rst_source/development/testing.rst). Before opening a pull request, run the same checks as CI:
 
 ```bash
-# Format and lint the complete repository.
-pre-commit run --all-files
-
-# Verify repository layout, import boundaries, and component manifests.
-./tests/tooling/run.sh layout
-./rpent-install.sh check --all
-
-# Run all unit tests in the infra-unit_cpu environment.
-./rpent-install.sh install infra-unit_cpu --venv .venv-unit-cpu
-.venv-unit-cpu/bin/python -m pytest tests/unit_tests -v
+# Check your change against the branch it targets, including all unit tests
+# (needs Java 11 or later and, on Linux, the nono sandbox).
+git fetch upstream
+./rpent-install.sh install infra-quality infra-unit_cpu --venv .venv-gate
+.venv-gate/bin/python -m tests.tooling.gate --base upstream/main
 
 # Run a focused test while developing.
 pytest tests/unit_tests/rpent/cli/test_main_contracts.py -k xxx -x

@@ -26,6 +26,54 @@ RPent 的测试体系分为离线 CPU 单元测试、仓库布局检查和声明
 
    ./tests/tooling/run.sh layout
 
+运行 PR 检查
+~~~~~~~~~~~~
+
+一条命令即可运行 PR 的 CPU 检查。运行前需准备 Java 11 或更高版本、\ :ref:`PyRUA 沙箱 <pyrua-sandbox>`\ （仅 Linux），以及同时装有 ``infra-quality`` 和 ``infra-unit_cpu`` 的环境。``upstream/main`` 替换为 PR 的目标分支；fork 里的同名分支可能已经过期，不要用它作对照：
+
+.. code-block:: bash
+
+   ./rpent-install.sh install infra-quality infra-unit_cpu --venv .venv-gate
+   .venv-gate/bin/python -m tests.tooling.gate --base upstream/main
+
+输出末尾列出每一步的结果，可直接贴进 PR 描述。缺少工具导致检查被跳过时，该步骤按失败处理。编写代码期间可加 ``--quick``，只运行规则检查和与改动文件对应的单元测试。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 82
+
+   * - 步骤
+     - 能发现的问题
+   * - ``rules``
+     - lint 与格式问题、类型错误、没有调用方的代码、越过组件边界的导入，以及违反仓库约定的写法。多数规则只检查新增的行。
+   * - ``lint`` 与 ``manifests``
+     - 没有改动却受到影响的文件（例如收紧 lint 规则后），以及 ``component.toml`` 之间的依赖冲突。
+   * - ``minimal install``
+     - RPent 启动时就导入了仿真、模型或硬件依赖。该步骤在只装核心依赖的环境中启动 RPent。
+   * - ``models``
+     - 违反 ``tests/formal/`` 中 TLA+ 模型规则的线程执行顺序。每个模型还包含一个已知错误，检查器必须能找到它。
+   * - ``mutation``
+     - 发现不了代码出错的测试。该步骤对流式解析器做约 700 处微小改动，漏掉的改动超过 12% 即失败。
+   * - ``unit tests``
+     - ``tests/unit_tests/`` 中失败的测试。
+
+PR 进入待评审状态后，GitHub 会运行同样的步骤，其中单元测试分别在 Python 3.10、3.11 和 3.12 上运行。GitHub 还会构建安装包。
+
+部分测试用 Hypothesis 自动生成输入，失败时会打印能触发问题的最小输入。每个测试默认尝试 150 组输入；如需扩大搜索范围，使用 ``deep`` 配置并关闭单个测试的超时限制：
+
+.. code-block:: bash
+
+   .venv-gate/bin/python -m pytest --hypothesis-profile=deep --timeout=0 \
+     tests/unit_tests/rpent/utils/test_streaming_properties.py \
+     tests/unit_tests/rpent/stateless/test_duplex_pipeline_model.py
+
+``golden/statement_timeline.txt`` 记录每段代码在收到第几行后交给机器人，``test_streaming_timeline.py`` 用它核对解析器的输出。如果有意调整了交付时机，重新生成该文件并检查差异：
+
+.. code-block:: bash
+
+   RPENT_UPDATE_GOLDEN=1 .venv-gate/bin/python -m pytest \
+     tests/unit_tests/rpent/utils/test_streaming_timeline.py
+
 本地运行 GPU 套件
 ~~~~~~~~~~~~~~~~~
 
@@ -110,7 +158,7 @@ RPent 的测试体系分为离线 CPU 单元测试、仓库布局检查和声明
 
 .. dropdown:: 测试目录结构与命名约定
 
-   ``tests/`` 包含三个顶层目录：
+   ``tests/`` 包含四个顶层目录：
 
    .. list-table::
       :header-rows: 1
@@ -121,7 +169,9 @@ RPent 的测试体系分为离线 CPU 单元测试、仓库布局检查和声明
       * - ``tests/unit_tests/``
         - 离线 CPU 单元测试，无需 GPU、仿真环境或模型权重。不启动真实服务，使用轻量级内存模拟对象验证接口、配置解析、数据格式转换与进程清理。
       * - ``tests/tooling/``
-        - 独立检查脚本，无需安装 Python 环境即可运行，用于校验目录结构、``component.toml`` 依赖清单与模块导入边界。
+        - 检查脚本。目录结构、``component.toml`` 依赖清单和导入边界的校验无需安装 Python 环境；此外还有 PR 检查用到的脚本。
+      * - ``tests/formal/``
+        - TLA+ 模型，描述多个线程可能以不同顺序执行的代码。``tests/tooling/model_check.py`` 列出每次检查及其应有的结果。
       * - ``tests/e2e_tests/``
         - 声明式 GPU 端到端测试套件（``suites/*.toml``）与通用运行脚本（``run_gpu_suite.sh``），通过公开 CLI 依次覆盖当前环境暴露的全部工具。
 

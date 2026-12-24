@@ -132,6 +132,9 @@ platform's guide for extra system prerequisites or asset downloads.
       * - Full unit test suite
         - ``./rpent-install.sh install infra-unit_cpu --venv .venv-unit-cpu``
         - 3.12 · Adds CPU Torch for CI tests
+      * - Pull request checks
+        - ``./rpent-install.sh install infra-quality infra-unit_cpu --venv .venv-gate``
+        - 3.12 · :doc:`../development/testing`
 
 Verify an Environment
 ---------------------
