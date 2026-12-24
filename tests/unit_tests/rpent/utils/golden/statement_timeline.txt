@@ -1,0 +1,151 @@
+== setup code waits for the next robot call
+  1 | height = 0.2
+      -> #0 [1..1] 'height = 0.2'
+  2 | target = [0.4, 0.0, height]
+      -> #1 [2..2] 'target = [0.4, 0.0, height]'
+  3 | robo.move_pose(xyz=target)
+      -> #2 [3..3] 'robo.move_pose(xyz=target)'
+      => #0 [1..3] 'height = 0.2\ntarget = [0.4, 0.0, height]\nrobo.move_pose(xyz=target)'
+  4 | print("done")
+      -> #3 [4..4] 'print("done")'
+end |
+      => #1 [4..4] 'print("done")'
+      merged: 2
+
+== a blank line stays inside its loop
+  1 | for z in [0.1, 0.2]:
+  2 |     robo.move_delta(dz=z)
+  3 | 
+  4 |     robo.observe()
+  5 | robo.finish()
+      -> #0 [1..5] 'for z in [0.1, 0.2]:\n    robo.move_delta(dz=z)\n\n    robo.observe()'
+      => #0 [1..5] 'for z in [0.1, 0.2]:\n    robo.move_delta(dz=z)\n\n    robo.observe()'
+      -> #1 [5..5] 'robo.finish()'
+      => #1 [5..5] 'robo.finish()'
+end |
+
+== else belongs to the if above it
+  1 | if ready:
+  2 |     robo.close_gripper()
+  3 | 
+  4 | else:
+  5 |     robo.observe()
+  6 | robo.finish()
+      -> #0 [1..6] 'if ready:\n    robo.close_gripper()\n\nelse:\n    robo.observe()'
+      => #0 [1..6] 'if ready:\n    robo.close_gripper()\n\nelse:\n    robo.observe()'
+      -> #1 [6..6] 'robo.finish()'
+      => #1 [6..6] 'robo.finish()'
+end |
+
+== two short branches and a call over several lines
+  1 | if ready: robo.open_gripper()
+  2 | else: robo.observe()
+  3 | robo.move_pose(
+      -> #0 [1..3] 'if ready: robo.open_gripper()\nelse: robo.observe()'
+      => #0 [1..3] 'if ready: robo.open_gripper()\nelse: robo.observe()'
+  4 |     xyz=[0.1, 0.2, 0.3],
+  5 | )
+      -> #1 [3..5] 'robo.move_pose(\n    xyz=[0.1, 0.2, 0.3],\n)'
+      => #1 [3..5] 'robo.move_pose(\n    xyz=[0.1, 0.2, 0.3],\n)'
+  6 | robo.finish()
+      -> #2 [6..6] 'robo.finish()'
+      => #2 [6..6] 'robo.finish()'
+end |
+
+== brackets nested over several lines
+  1 | points = [
+  2 |     (0.1, 0.2),
+  3 |     (0.3, (0.4)),
+  4 | ]
+      -> #0 [1..4] 'points = [\n    (0.1, 0.2),\n    (0.3, (0.4)),\n]'
+  5 | robo.follow(points)
+      -> #1 [5..5] 'robo.follow(points)'
+      => #0 [1..5] 'points = [\n    (0.1, 0.2),\n    (0.3, (0.4)),\n]\nrobo.follow(points)'
+end |
+      merged: 1
+
+== text around a Markdown fence is not code
+  1 | Move up first.
+  2 | ```python
+  3 | robo.move_delta(dz=0.1)
+      -> #0 [3..3] 'robo.move_delta(dz=0.1)'
+      => #0 [3..3] 'robo.move_delta(dz=0.1)'
+  4 | ```
+  5 | Then wait for the camera.
+end |
+
+== an open block runs when its fence closes
+  1 | ```
+  2 | while not robo.at_goal():
+  3 |     robo.step()
+  4 | ```
+      -> #0 [2..4] 'while not robo.at_goal():\n    robo.step()'
+      => #0 [2..4] 'while not robo.at_goal():\n    robo.step()'
+end |
+
+== thinking and control tags are not code
+  1 | <think>
+  2 | The cup is < 5 cm away. </Think>robo.observe()
+      -> #0 [2..2] 'robo.observe()'
+      => #0 [2..2] 'robo.observe()'
+  3 | <INTERRUPT>robo.stop()
+      -> #1 [3..3] 'robo.stop()'
+      => #1 [3..3] 'robo.stop()'
+end |
+      interrupt: True
+      thinking: '\nThe cup is < 5 cm away. '
+
+== XML envelope
+  1 | <tool_call>
+  2 | <function=python>
+  3 | <parameter=code>
+  4 | robo.observe()
+      -> #0 [4..4] 'robo.observe()'
+      => #0 [4..4] 'robo.observe()'
+  5 | </parameter>
+  6 | </function>
+  7 | </tool_call>
+end |
+
+== a call that wraps the program
+  1 | python(code="x = 1\nrobo.move_delta(dz=x)\nrobo.finish()")
+      -> #0 [1..1] 'x = 1'
+      -> #1 [1..1] 'robo.move_delta(dz=x)'
+      => #0 [1..1] 'x = 1\nrobo.move_delta(dz=x)'
+      -> #2 [1..1] 'robo.finish()'
+      => #1 [1..1] 'robo.finish()'
+end |
+      merged: 1
+
+== a JSON tool call that wraps the program
+  1 | {"tool": "code", "input": {"code": "robo.observe()\nrobo.finish()"}}
+      -> #0 [1..1] 'robo.observe()'
+      => #0 [1..1] 'robo.observe()'
+      -> #1 [1..1] 'robo.finish()'
+      => #1 [1..1] 'robo.finish()'
+end |
+
+== a data dictionary is not a tool call
+  1 | {"name": "cup", "arguments": {"code": "robo.observe()"}}
+      -> #0 [1..1] '{"name": "cup", "arguments": {"code": "robo.observe()"}}'
+  2 | robo.finish()
+      -> #1 [2..2] 'robo.finish()'
+      => #0 [1..2] '{"name": "cup", "arguments": {"code": "robo.observe()"}}\nrobo.finish()'
+end |
+      merged: 1
+
+== an unfinished tag and a missing newline
+  1 | robo.observe()
+      -> #0 [1..1] 'robo.observe()'
+      => #0 [1..1] 'robo.observe()'
+  2 | ok = 1 <
+end |
+      tail: 'ok = 1 <\n'
+
+== an unfinished call stays in the tail
+  1 | robo.observe()
+      -> #0 [1..1] 'robo.observe()'
+      => #0 [1..1] 'robo.observe()'
+  2 | robo.move_pose(xyz=[0.1,
+end |
+      tail: 'robo.move_pose(xyz=[0.1,\n'

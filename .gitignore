@@ -24,6 +24,8 @@ docs/build/
 build/
 dist/
 .coverage
+.hypothesis/
+mutants/
 .claude/settings.json
 .venv/
 /.codex-rpent-live/

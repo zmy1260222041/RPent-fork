@@ -8,6 +8,7 @@ planner = true
 dependencies = [
   "coverage",
   "docutils",
+  "hypothesis",
   "pytest",
   "pytest-timeout",
   "omegaconf",

@@ -18,12 +18,28 @@ import threading
 from contextlib import contextmanager
 
 import pytest
+from hypothesis import Phase, settings
 
 from rpent.utils import logging as run_logging
 from rpent.utils.rpc.http_rpc import HttpRpcClient, HttpRpcServer
 from rpent.utils.rpc.socket_rpc import SocketRpcClient, SocketRpcServer
 
 TRANSPORTS = ["socket", "http"]
+
+# The default profile replays the same examples on every run, so CI and a
+# laptop agree. Search for new ones with --hypothesis-profile=deep.
+settings.register_profile(
+    "repeatable", max_examples=150, derandomize=True, deadline=None
+)
+settings.register_profile("deep", max_examples=5000, deadline=None)
+# Mutation testing reruns the tests hundreds of times and needs no minimal example.
+settings.register_profile(
+    "mutation",
+    settings.get_profile("repeatable"),
+    max_examples=20,
+    phases=[Phase.explicit, Phase.generate],
+)
+settings.load_profile("repeatable")
 
 
 @pytest.fixture(autouse=True)
