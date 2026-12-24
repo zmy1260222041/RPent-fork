@@ -110,6 +110,38 @@ addopts = ["--import-mode=importlib"]
 pythonpath = ["."]
 timeout = 60
 
+[tool.mypy]
+# Modules that pass strict checks. Add a module here once it passes.
+strict = true
+follow_imports = "silent"
+files = [
+    "rpent/stateless/__init__.py",
+    "rpent/stateless/contracts.py",
+    "rpent/stateless/duplex_executor.py",
+    "rpent/stateless/duplex_pipeline.py",
+    "rpent/stateless/duplex_stream.py",
+    "rpent/stateless/history.py",
+    "rpent/stateless/map_input.py",
+    "rpent/stateless/observer_prompts.py",
+    "rpent/utils/streaming.py",
+    "rpent/utils/telemetry.py",
+    "tests/tooling",
+]
+
+[tool.mutmut]
+# tests/tooling/mutation.py runs this and holds the minimum score.
+source_paths = ["rpent/"]
+only_mutate = ["rpent/utils/streaming.py"]
+also_copy = ["tests", "robots", "components"]
+pytest_add_cli_args = ["--hypothesis-profile=mutation", "--timeout=20"]
+pytest_add_cli_args_test_selection = [
+    "tests/unit_tests/rpent/utils/test_streaming.py",
+    "tests/unit_tests/rpent/utils/test_streaming_properties.py",
+    "tests/unit_tests/rpent/utils/test_streaming_timeline.py",
+]
+# A mutant that mypy rejects counts as caught.
+type_check_command = ["mypy", "--output=json", "rpent/utils/streaming.py"]
+
 [tool.ruff]
 line-length = 88
 indent-width = 4
@@ -129,6 +161,8 @@ ignore = [
 ]
 fixable = ["ALL"]
 unfixable = []
+# vulture reads `# noqa` comments with V codes (see the code skill).
+external = ["V"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

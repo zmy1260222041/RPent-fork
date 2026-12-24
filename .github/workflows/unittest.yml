@@ -35,17 +35,7 @@ jobs:
       - name: Check minimal environment imports
         run: |
           uv python install 3.11
-          ./rpent-install.sh install infra-minimal --venv .venv-minimal
-          .venv-minimal/bin/python -c "
-          import rpent
-          from rpent.robots import enumerate_robots
-          robots = enumerate_robots()
-          assert robots, 'robot discovery returned no entries'
-          print(rpent.__version__, sorted(robots))
-          "
-          .venv-minimal/bin/rpent --help >/dev/null
-          .venv-minimal/bin/rpent-install list >/dev/null
-          ./rpent-install.sh doctor --venv .venv-minimal
+          ./tests/tooling/minimal_install.sh
 
   test:
     name: Unit tests (${{ matrix.python-version }})

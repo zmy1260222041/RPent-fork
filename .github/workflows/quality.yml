@@ -1,0 +1,31 @@
+name: Quality gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Quality gate
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The docs build reads the date of each page from the history.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - name: Install the gate's tools
+        run: ./rpent-install.sh install infra-quality --python 3.12 --venv .venv
+      # unittest.yml runs the unit suite on every supported Python version.
+      # The checkout is the merge commit, and its first parent is the target branch.
+      - name: Run the gate
+        run: .venv/bin/python -m tests.tooling.gate --base HEAD^1 --skip-unit-tests
